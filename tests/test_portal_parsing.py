@@ -291,3 +291,48 @@ def test_account_page_retry_logic_is_in_source():
     )
     assert "for attempt in (1, 2):" in source
     assert "await asyncio.sleep(1.0)" in source
+
+
+def test_verification_params_from_interstitial():
+    from mojtelekom.core.portal import _verification_params
+
+    page = """<script>
+        var _serviceIdToken = "TOKEN123";
+        var requestedPageId = SnTUtils.Parser.TryParseInt('435');
+        _profileService = new SnTUtils.ServiceProxy(
+            "/App_Modules__SnT.THTCms.CSC.Modules.Package__SnT.THTCms.CSC.Modules.Profile.MojTProfileService.asmx");
+    </script>"""
+    assert _verification_params(page) == (
+        "/App_Modules__SnT.THTCms.CSC.Modules.Package__SnT.THTCms.CSC.Modules.Profile.MojTProfileService.asmx",
+        "TOKEN123",
+        435,
+    )
+    assert _verification_params("<html>obična stranica</html>") is None
+
+
+def test_client_verifies_service_before_giving_up():
+    from pathlib import Path as _Path
+
+    source = (_Path(__file__).resolve().parent.parent / "mojtelekom" / "core" / "portal.py").read_text(
+        encoding="utf-8"
+    )
+    assert "async def _verify_service" in source
+    assert '/VerifyService"' in source or "/VerifyService" in source
+    assert 'session.post(url, json=payload)' in source
+
+
+def test_interstitial_is_not_accepted_even_though_it_contains_the_path():
+    """Regresija: /ServiceVerification sadrži orginalUrl s putem stranice računa."""
+    from mojtelekom.core.portal import _is_expected
+
+    interstitial = (
+        '<form action="/ServiceVerification?serviceId=1&amp;orginalUrl='
+        'https%3a%2f%2fmoj.hrvatskitelekom.hr%2fkorisnici-bonova%2fstanje-racuna%3fserviceid%3d1">'
+        'var _serviceIdToken = "T"; new SnTUtils.ServiceProxy("'
+        '/x/MojTProfileService.asmx");'
+    )
+    expected = ("Stanje na računu", "/korisnici-bonova/stanje-racuna")
+    assert not _is_expected(interstitial, expected)   # međustranica NIJE sadržaj
+    assert not _is_expected("<html>login</html>", expected)
+    real = '<title>Stanje na računu za broj</title><form action="/korisnici-bonova/stanje-racuna?serviceid=1">'
+    assert _is_expected(real, expected)

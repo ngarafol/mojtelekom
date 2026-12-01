@@ -11,6 +11,7 @@ vezanje na potpis APK-a, pa je jedini uvjet korisnički račun (Telekom ID).
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import re
@@ -90,6 +91,35 @@ def _page_excerpt(page: str, limit: int = 200) -> str:
         return visible[:limit]
     # nije HTML s vidljivim tekstom (npr. JSON ili JS) — prikaži sirovi početak
     return re.sub(r"\s+", " ", page).strip()[:limit]
+
+
+# Međustranica /ServiceVerification: browser je riješi pozivom ASMX metode VerifyService
+# (SnTUtils.ServiceProxy -> POST {url}/{metoda}, JSON, odgovor {"d": ...}), pa tek onda
+# učita pravu stranicu. Bez toga dobijemo samo okvir "Učitavam podatke".
+_PROXY_RE = re.compile(r'new SnTUtils\.ServiceProxy\(\s*"([^"]*MojTProfileService\.asmx)"')
+_TOKEN_RE = re.compile(r'_serviceIdToken\s*=\s*"([^"]+)"')
+_PAGE_ID_RE = re.compile(r"TryParseInt\('(\d+)'\)")
+
+
+def _verification_params(page: str) -> tuple[str, str, int | None] | None:
+    """(AMX putanja, serviceIdToken, requestedPageId) — ili None ako nije ta stranica."""
+    proxy = _PROXY_RE.search(page)
+    token = _TOKEN_RE.search(page)
+    if proxy is None or token is None:
+        return None
+    page_id = _PAGE_ID_RE.search(page)
+    return proxy.group(1), token.group(1), int(page_id.group(1)) if page_id else None
+
+
+def _is_expected(text: str, expected: tuple[str, ...]) -> bool:
+    """Je li došao traženi sadržaj?
+
+    Međustranica /ServiceVerification također sadrži put tražene stranice (u `orginalUrl`),
+    pa se mora odbaciti prije provjere markera — inače je proglasimo ispravnom.
+    """
+    if _verification_params(text) is not None:
+        return False
+    return any(marker in text for marker in expected)
 
 
 def _page_anomaly(service_id: str, page: str) -> dict:
@@ -465,21 +495,27 @@ class PortalClient:
         """
         session = await self._sess()
         expected = (expect,) if isinstance(expect, str) else expect
-        for attempt in (1, 2):
-            async with session.get(f"{BASE}{path}") as resp:
-                text, status = await resp.text(), resp.status
-            self._dump_page(path, text)
-            if status >= 500:
-                raise PortalUnavailableError(f"Portal je vratio HTTP {status} — privremeno nedostupan.")
-            if any(marker in text for marker in expected):
-                return text
-            self._note(f"neocekivan sadrzaj: nema {expected!r} na {path[:70]}")
-            if attempt == 1:
-                # Klijent živi danima: stari/nekonzistentni kolačići mogu dati poluspremnu
-                # sesiju (portal vrati drugu stranicu). Zato brišemo kolačiće i prijavljujemo
-                # se iz početka — isto što CLI radi pri svakom pokretanju.
-                session.cookie_jar.clear()
-                await self._login()
+        text = ""
+
+        async def fetch_matches() -> bool:
+            nonlocal text
+            text = await self._fetch(path)
+            return _is_expected(text, expected)
+
+        if await fetch_matches():
+            return text
+        # 1) portal traži potvrdu usluge — odradimo je kao browser i pokušajmo opet
+        if await self._verify_service(text) and await fetch_matches():
+            return text
+        # 2) poluspremna sesija: čisti kolačiće i prijavi se iz početka (kao CLI)
+        self._note(f"neocekivan sadrzaj: nema {expected!r} na {path[:70]}")
+        session.cookie_jar.clear()
+        await self._login()
+        if await fetch_matches():
+            return text
+        # 3) potvrda usluge se zna pojaviti i nakon prijave
+        if await self._verify_service(text) and await fetch_matches():
+            return text
         if _looks_unavailable(text):
             raise PortalUnavailableError(
                 "Moj Telekom portal je privremeno nedostupan (održavanje?) — pokušat će ponovno."
@@ -487,6 +523,42 @@ class PortalClient:
         raise AuthError(
             f"Portal nije vratio očekivani sadržaj ({expect!r}) — dobili smo {_describe_page(text)}."
         )
+
+    async def _fetch(self, path: str) -> str:
+        session = await self._sess()
+        async with session.get(f"{BASE}{path}") as resp:
+            text, status = await resp.text(), resp.status
+        self._dump_page(path, text)
+        if status >= 500:
+            raise PortalUnavailableError(f"Portal je vratio HTTP {status} — privremeno nedostupan.")
+        return text
+
+    async def _verify_service(self, page: str) -> bool:
+        """Odradi potvrdu usluge koju inače radi JS na /ServiceVerification."""
+        params = _verification_params(page)
+        if params is None:
+            return False
+        proxy, token, page_id = params
+        payload: dict[str, object] = {"serviceIdToken": token}
+        if page_id is not None:
+            payload["requestedPageId"] = page_id
+        session = await self._sess()
+        url = f"{BASE}{proxy}/VerifyService"
+        # JS čeka do 200 s; portalu obično treba trenutak, pa je 20 s dovoljno.
+        for _ in range(20):
+            try:
+                async with session.post(url, json=payload) as resp:
+                    body = await resp.text()
+            except aiohttp.ClientError:
+                return False
+            try:
+                data = json.loads(body).get("d", body)
+            except (ValueError, AttributeError):
+                data = body
+            if data is True or str(data).strip().lower() == "true":
+                return True
+            await asyncio.sleep(1.0)
+        return False
 
     async def services(self) -> list[ServiceRef]:
         return parse_services(await self._get("/", expect="moreData"))
