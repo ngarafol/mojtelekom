@@ -118,6 +118,10 @@ assert.equal(Card.normalizeMsisdn("385991234567"), "991234567");
 assert.equal(Card.normalizeMsisdn("0991234567"), "991234567");
 assert.ok(Card.daysLeft("2030-01-01") > 1000, "daysLeft računa dane do datuma");
 assert.equal(Card.daysLeft(null), null);
+assert.equal(Card.daysLabel(1), "dan");
+assert.equal(Card.daysLabel(2), "dana");
+assert.equal(Card.daysLabel(21), "dan");
+assert.equal(Card.daysLabel(90), "dana");
 
 // 4) render: brand traka, hero bon, prsten, statistike, chips, starost
 const card = render({ title: "Moj Telekom" });
@@ -132,7 +136,8 @@ assert.match(html, /data-count="3.62">3,62</, "bon je veliki animirani broj");
 assert.match(html, /class="unit">EUR</, "valuta uz bon");
 assert.match(html, /Stanje bona/, "oznaka hero vrijednosti");
 assert.match(html, /class="ring/, "prsten valjanosti");
-assert.match(html, /class="ring-text"/, "broj dana u prstenu");
+assert.match(html, /class="ring-wrap"[^>]*>/);
+assert.match(html, /class="ring-text"><b>\d+<\/b><span>dana<\/span>/, "broj i opis dana centrirani u prstenu");
 assert.match(html, /Vrijedi do<\/span>\s*<span class="v">10\.\s?01\.\s?2027/, "datum do kojeg vrijedi");
 assert.match(html, /Preostali promet/);
 assert.match(html, /52\.440 MB/, "preostali promet s jedinicom");

@@ -8,7 +8,7 @@
  *   type: custom:moj-telekom-card
  */
 
-const MOJ_TELEKOM_VERSION = "0.11.0";
+const MOJ_TELEKOM_VERSION = "0.11.1";
 
 // Redoslijed je bitan: "valid_until" sadrži donju crtu, pa se traži prije ostalih.
 const KNOWN_FEATURES = ["valid_until", "prepaid", "usage", "options", "status"];
@@ -76,6 +76,13 @@ function pluralBroj(count) {
   if (last === 1 && lastTwo !== 11) return `${count} broj`;
   if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) return `${count} broja`;
   return `${count} brojeva`;
+}
+
+/** "dana" uz broj: 1 dan, 2 dana, 21 dan... */
+function daysLabel(days) {
+  const last = days % 10;
+  const lastTwo = days % 100;
+  return last === 1 && lastTwo !== 11 ? "dan" : "dana";
 }
 
 /** Koliko dana vrijedi kartica/broj (null ako datum nije poznat). */
@@ -215,18 +222,27 @@ const STYLES = `
   }
   .hero-label::after { content: ""; flex: 1; height: 1px; background: var(--divider-color); }
 
-  .ring { width: 46px; height: 46px; flex: none; margin-left: auto; transform: rotate(-90deg); }
+  /* Prsten i broj su u istom kontejneru i centrirani gridom — prije su se poklapali
+     negativnom marginom, pa ih je gap hero reda gurao izvan centra. */
+  .ring-wrap {
+    position: relative; width: 48px; height: 48px; flex: none; margin-left: auto;
+    display: grid; place-items: center;
+  }
+  .ring { position: absolute; inset: 0; width: 48px; height: 48px; transform: rotate(-90deg); }
   .ring circle { fill: none; stroke-width: 3.6; stroke-linecap: round; }
   .ring .bg { stroke: var(--divider-color); }
   .ring .fg { stroke: var(--mt-accent); transition: stroke-dasharray .6s ease, stroke .3s ease; }
   .ring.warn .fg { stroke: var(--warning-color, #f59e0b); }
   .ring.crit .fg { stroke: var(--error-color); }
   .ring-text {
-    display: flex; flex-direction: column; align-items: center; margin-left: -46px; width: 46px;
-    font-size: .62rem; line-height: 1.05; color: var(--secondary-text-color);
-    font-variant-numeric: tabular-nums;
+    position: relative; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 1px;
+    line-height: 1; text-align: center; white-space: nowrap;
+    color: var(--secondary-text-color); font-variant-numeric: tabular-nums;
   }
-  .ring-text b { font-size: .95rem; color: var(--primary-text-color); font-weight: 700; }
+  .ring-text b { font-size: 1rem; font-weight: 700; line-height: 1.05; color: var(--primary-text-color); }
+  .ring-text b.long { font-size: .8rem; }   /* 3+ znamenke (npr. 402 dana) */
+  .ring-text span { font-size: .56rem; letter-spacing: .02em; }
 
   /* ── sparkline ─────────────────────────────────────────────── */
   .spark-wrap { margin-top: 10px; height: 34px; }
@@ -296,7 +312,7 @@ const STYLES = `
   }
   @media (max-width: 420px) {
     .amount .value { font-size: 2.1rem; }
-    .ring, .ring-text { display: none; }
+    .ring-wrap { display: none; }
   }
 `;
 
@@ -389,15 +405,16 @@ class MojTelekomCard extends HTMLElement {
     const fraction = Math.max(0, Math.min(1, days / scale));
     const dash = (fraction * 100).toFixed(1);
     const level = days < 0 ? "crit" : days < 14 ? "crit" : days < 45 ? "warn" : "";
-    const label = days < 0 ? "isteklo" : `${days}`;
-    return `<svg class="ring ${level}" viewBox="0 0 40 40">
+    const number = days < 0 ? "0" : String(days);
+    const caption = days < 0 ? "isteklo" : daysLabel(days);
+    return `<div class="ring-wrap" title="vrijedi do ${escapeHtml(fmtDate(until) || "—")}">
+      <svg class="ring${level ? ` ${level}` : ""}" viewBox="0 0 40 40" aria-hidden="true">
         <circle class="bg" cx="20" cy="20" r="16" pathLength="100"/>
         <circle class="fg" cx="20" cy="20" r="16" pathLength="100"
                 stroke-dasharray="${dash} 100"/>
       </svg>
-      <div class="ring-text" title="vrijedi do ${escapeHtml(fmtDate(until) || "—")}">
-        <b>${escapeHtml(label)}</b><span>${days < 0 ? "" : "dana"}</span>
-      </div>`;
+      <div class="ring-text"><b${number.length >= 3 ? ' class="long"' : ""}>${escapeHtml(number)}</b><span>${escapeHtml(caption)}</span></div>
+    </div>`;
   }
 
   _stat(icon, label, value, wide = false) {
@@ -594,4 +611,5 @@ window.MojTelekomCard.relTime = relTime;
 window.MojTelekomCard.pluralBroj = pluralBroj;
 window.MojTelekomCard.normalizeMsisdn = normalizeMsisdn;
 window.MojTelekomCard.daysLeft = daysLeft;
+window.MojTelekomCard.daysLabel = daysLabel;
 window.MojTelekomCard.version = MOJ_TELEKOM_VERSION;
