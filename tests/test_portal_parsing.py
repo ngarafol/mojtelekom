@@ -240,3 +240,12 @@ def test_account_rows_detection():
     assert _has_account_rows('<th scope="row">Besplatno MB podatkovnog prometa:</th><td>Nema podataka</td>')
     assert _has_account_rows('<th scope="row">SIM kartica vrijedi do:</th><td>07. 11. 2026.</td>')
     assert not _has_account_rows("<html><body>nešto sasvim drugo</body></html>")
+
+
+def test_page_fields_lists_visible_labels():
+    from mojtelekom.core.portal import _page_fields
+
+    page = '<table><th scope="row">Besplatno MB podatkovnog prometa:</th><td>1</td>' \
+           '<tr><th scope="row">SIM kartica vrijedi do:</th><td>x</td></tr></table>'
+    assert _page_fields(page) == ["Besplatno MB podatkovnog prometa", "SIM kartica vrijedi do"]
+    assert _page_fields("<div>bez tablice</div>") == []

@@ -69,6 +69,16 @@ _UNAVAILABLE_MARKERS = (
 )
 
 
+def _page_fields(page: str) -> list[str]:
+    """Naslovi polja (<th>) na stranici — za dijagnostiku kad parser ne nađe ništa."""
+    fields: list[str] = []
+    for raw in re.findall(r"<th[^>]*>(.*?)</th>", page, re.S):
+        name = (_clean(raw) or "").rstrip(":").strip()
+        if name and name not in fields:
+            fields.append(name)
+    return fields[:8]
+
+
 def _looks_unavailable(page: str) -> bool:
     lowered = page.lower()
     return any(marker in lowered for marker in _UNAVAILABLE_MARKERS)
@@ -422,6 +432,10 @@ class PortalClient:
                 return text
             self._note(f"neocekivan sadrzaj: nema {expected!r} na {path[:70]}")
             if attempt == 1:
+                # Klijent živi danima: stari/nekonzistentni kolačići mogu dati poluspremnu
+                # sesiju (portal vrati drugu stranicu). Zato brišemo kolačiće i prijavljujemo
+                # se iz početka — isto što CLI radi pri svakom pokretanju.
+                session.cookie_jar.clear()
                 await self._login()
         if _looks_unavailable(text):
             raise PortalUnavailableError(
@@ -460,6 +474,7 @@ class PortalClient:
                 len(page),
                 _describe_page(page),
             )
+            _LOGGER.warning("Moj Telekom: na stranici računa pronađena polja: %s", _page_fields(page))
         return free_mb, valid_until
 
     async def options(self, service_id: str) -> list[Option]:
