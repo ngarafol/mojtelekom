@@ -19,6 +19,9 @@ class ShadowRootStub {
   get innerHTML() {
     return this._html;
   }
+  querySelectorAll() {
+    return [];
+  }
 }
 
 class HTMLElementStub {
@@ -54,7 +57,6 @@ const entity = (feature) => ({
 
 const hass = {
   devices: { dev1: { name: "Moj Telekom 099 1234567" } },
-  // kao u HA: hass.entities je rječnik po entity_id
   entities: Object.fromEntries(
     ["prepaid", "usage", "valid_until", "options", "status"]
       .map((feature) => [entity(feature).entity_id, entity(feature)])
@@ -78,6 +80,13 @@ const hass = {
   },
 };
 
+const render = (config = {}, data = hass) => {
+  const card = new Card();
+  card.setConfig(config);
+  card.hass = data;
+  return card;
+};
+
 // 1) grupiranje: samo naši entiteti, jedan broj, ispravno razvrstane značajke
 const groups = Card.groupNumbers(hass);
 assert.equal(groups.length, 1, "mora biti točno jedna grupa (tuđi entitet se ignorira)");
@@ -96,7 +105,7 @@ renamed.states["sensor.moj_preimenovani_bon"] = renamed.states["sensor.bprepaid"
 delete renamed.states["sensor.bprepaid"];
 assert.ok(Card.groupNumbers(renamed)[0].prepaid, "prepoznavanje ide po atributu feature, ne po imenu");
 
-// 3) formatiranje
+// 3) formatiranje i pomoćne funkcije
 assert.match(Card.fmtDate("2027-01-10"), /10\.?\s*0?1\.?\s*2027/, "datum u hrvatskom zapisu");
 assert.equal(Card.fmtDate(null), null);
 assert.equal(Card.fmtNumber("nepoznato"), null);
@@ -104,109 +113,102 @@ assert.equal(Card.fmtMsisdn("385991234567"), "099 1234567");
 assert.equal(Card.relTime(new Date(Date.now() - 5 * MINUTE).toISOString()), "prije 5 min");
 assert.equal(Card.relTime(new Date(Date.now() - 3 * 60 * MINUTE).toISOString()), "prije 3 h");
 assert.equal(Card.relTime(new Date(Date.now() - 2 * 24 * 60 * MINUTE).toISOString()), "prije 2 d");
-
-// 4) render: hero bon, stat pločice, chips, starost podataka
-const card = new Card();
-card.setConfig({ title: "Moj Telekom" });
-card.hass = hass;
-const html = card.shadowRoot.innerHTML;
-assert.match(html, /Moj Telekom/);
-assert.match(html, /class="value">3,62</, "bon je veliki hero broj");
-assert.match(html, /class="unit">EUR</, "valuta uz bon");
-assert.match(html, /Stanje bona/, "oznaka hero vrijednosti");
-assert.match(html, /Vrijedi do<\/span><span class="v">10\.\s?01\.\s?2027/, "datum do kojeg vrijedi");
-assert.match(html, /Preostali promet/);
-assert.match(html, /Tarifa/);
-assert.match(html, /class="chip">Internet Tjedan</, "opcije su chips");
-assert.match(html, /prije 7 min/, "starost podataka");
-assert.doesNotMatch(html, /druga_integracija/, "tuđi entiteti ne smiju u karticu");
-assert.doesNotMatch(html, /tile low/, "bon 3.62 EUR uz prag 3 ne smije biti crven");
-
-// 5) prag za nizak bon
-const lowCard = new Card();
-lowCard.setConfig({ low_balance: 3 });
-lowCard.hass = {
-  ...hass,
-  states: { ...hass.states, "sensor.bprepaid": { ...hass.states["sensor.bprepaid"], state: "2.5" } },
-};
-assert.match(lowCard.shadowRoot.innerHTML, /class="tile low"/, "bon 2.5 EUR uz prag 3 mora biti crven");
-
-// 6) bez senzora opcija: fallback na atribut + "nema aktivnih opcija"
-const noOptions = structuredClone(hass);
-delete noOptions.entities["sensor.boptions"];
-delete noOptions.states["sensor.boptions"];
-const attrCard = new Card();
-attrCard.setConfig({});
-attrCard.hass = noOptions;
-assert.match(attrCard.shadowRoot.innerHTML, /class="chip">Internet Tjedan</, "fallback na atribut aktivne_opcije");
-
-const emptyOptions = structuredClone(noOptions);
-emptyOptions.states["sensor.bprepaid"].attributes.aktivne_opcije = [];
-const emptyChipsCard = new Card();
-emptyChipsCard.setConfig({});
-emptyChipsCard.hass = emptyOptions;
-assert.match(emptyChipsCard.shadowRoot.innerHTML, /nema aktivnih opcija/);
-
-// 7) broj se ne ponavlja ispod naziva ako je uređaj nazvan po broju
-const namedByNumber = structuredClone(hass);
-namedByNumber.devices.dev1.name = "Moj Telekom 099 1234567";
-const prettyCard = new Card();
-prettyCard.setConfig({});
-prettyCard.hass = namedByNumber;
-assert.doesNotMatch(prettyCard.shadowRoot.innerHTML, /<div class="msisdn">[^<]/, "broj se ne smije ponavljati");
-// a ako je uređaj preimenovan, broj se prikazuje
-const renamedDevice = structuredClone(hass);
-renamedDevice.devices.dev1.name = "Markov mobitel";
-const renamedCard = new Card();
-renamedCard.setConfig({});
-renamedCard.hass = renamedDevice;
-assert.match(renamedCard.shadowRoot.innerHTML, /099 1234567/, "preimenovan uređaj mora pokazati broj (nacionalni zapis)");
-
-// 8) prazno stanje
-const empty = new Card();
-empty.setConfig({});
-empty.hass = { entities: {}, states: {}, devices: {} };
-assert.match(empty.shadowRoot.innerHTML, /Još nema podataka/);
-
-// 9) vlastita oznaka (lokacija): broj glavni red, lokacija ispod; ključ u bilo kojem formatu
-const labelCard = new Card();
-labelCard.setConfig({ labels: { "099 1234567": "Vikendica" } });   // nacionalni zapis
-labelCard.hass = hass;
-const labelled = labelCard.shadowRoot.innerHTML;
-assert.match(labelled, /class="name" title="099 1234567">099 1234567</, "s oznakom je broj glavni red");
-assert.match(labelled, /class="msisdn">Vikendica</, "lokacija je ispod broja");
 assert.equal(Card.normalizeMsisdn("+385 99 123 4567"), "991234567");
 assert.equal(Card.normalizeMsisdn("385991234567"), "991234567");
 assert.equal(Card.normalizeMsisdn("0991234567"), "991234567");
+assert.ok(Card.daysLeft("2030-01-01") > 1000, "daysLeft računa dane do datuma");
+assert.equal(Card.daysLeft(null), null);
 
-const intlLabel = new Card();
-intlLabel.setConfig({ labels: { "385991234567": "Ured" } });        // međunarodni zapis
-intlLabel.hass = hass;
-assert.match(intlLabel.shadowRoot.innerHTML, /class="msisdn">Ured</, "ključ smije biti i međunarodni");
+// 4) render: brand traka, hero bon, prsten, statistike, chips, starost
+const card = render({ title: "Moj Telekom" });
+const html = card.shadowRoot.innerHTML;
+assert.match(html, /Moj Telekom/);
+assert.match(html, /class="live[^"]*"/, "live indikator u brand traci");
+assert.match(html, /1 broj · ukupno 3,62 EUR/, "sažetak u zaglavlju");
+assert.match(html, /class="tile"/);
+assert.match(html, /class="dot live-dot"/, "aktivan status pulsira");
+assert.match(html, /class="tag">Simpa</, "tarifa je oznaka uz broj");
+assert.match(html, /data-count="3.62">3,62</, "bon je veliki animirani broj");
+assert.match(html, /class="unit">EUR</, "valuta uz bon");
+assert.match(html, /Stanje bona/, "oznaka hero vrijednosti");
+assert.match(html, /class="ring/, "prsten valjanosti");
+assert.match(html, /class="ring-text"/, "broj dana u prstenu");
+assert.match(html, /Vrijedi do<\/span>\s*<span class="v">10\.\s?01\.\s?2027/, "datum do kojeg vrijedi");
+assert.match(html, /Preostali promet/);
+assert.match(html, /52\.440 MB/, "preostali promet s jedinicom");
+assert.match(html, /class="chip"><ha-icon icon="mdi:bolt"><\/ha-icon>Internet Tjedan</, "opcije su chips");
+assert.match(html, /prije 7 min/, "starost podataka");
+assert.doesNotMatch(html, /druga_integracija/, "tuđi entiteti ne smiju u karticu");
+assert.doesNotMatch(html, /tile low/, "bon 3.62 EUR uz prag 3 ne smije biti crven");
+assert.doesNotMatch(html, /class="spark"/, "jedan uzorak još ne daje sparkline");
 
-// 10) broj brojeva u zaglavlju + hrvatski plural
-assert.match(html, /1 broj/, "zaglavlje prikazuje broj brojeva");
+// 5) prag za nizak bon + oznaka
+const lowCard = render({ low_balance: 3 }, {
+  ...hass,
+  states: { ...hass.states, "sensor.bprepaid": { ...hass.states["sensor.bprepaid"], state: "2.5" } },
+});
+const lowHtml = lowCard.shadowRoot.innerHTML;
+assert.match(lowHtml, /class="tile low"/, "bon 2.5 EUR uz prag 3 mora biti crven");
+assert.match(lowHtml, /nizak bon/, "jasna oznaka niskog bona");
+
+// 6) sparkline nakon što se bon promijeni (povijest iz stvarnih očitanja)
+const historyCard = render({}, hass);
+historyCard.hass = { ...hass, states: { ...hass.states, "sensor.bprepaid": { ...hass.states["sensor.bprepaid"], state: "5.00" } } };
+historyCard.hass = { ...hass, states: { ...hass.states, "sensor.bprepaid": { ...hass.states["sensor.bprepaid"], state: "4.00" } } };
+const historyHtml = historyCard.shadowRoot.innerHTML;
+assert.match(historyHtml, /class="spark"/, "s 3 uzorka crta se sparkline");
+assert.match(historyHtml, /class="dot-end"/, "zadnja točka je označena");
+
+// 7) bez senzora opcija: fallback na atribut + "nema aktivnih opcija"
+const noOptions = structuredClone(hass);
+delete noOptions.entities["sensor.boptions"];
+delete noOptions.states["sensor.boptions"];
+assert.match(render({}, noOptions).shadowRoot.innerHTML, /Internet Tjedan/, "fallback na atribut aktivne_opcije");
+
+const emptyOptions = structuredClone(noOptions);
+emptyOptions.states["sensor.bprepaid"].attributes.aktivne_opcije = [];
+assert.match(render({}, emptyOptions).shadowRoot.innerHTML, /nema aktivnih opcija/);
+
+// 8) lokacija (labels) — broj glavni red, lokacija ispod
+const labelled = render({ labels: { "099 1234567": "Vikendica" } });
+const labelledHtml = labelled.shadowRoot.innerHTML;
+assert.match(labelledHtml, /class="who" title="099 1234567">099 1234567</, "s oznakom je broj glavni red");
+assert.match(labelledHtml, /class="location"><ha-icon[^>]*><\/ha-icon>Vikendica</, "lokacija ispod broja");
+assert.match(render({ labels: { "385991234567": "Ured" } }).shadowRoot.innerHTML, />Ured</, "ključ smije biti i međunarodni");
+
+// 9) broj se ne ponavlja ispod naziva ako je uređaj nazvan po broju
+assert.doesNotMatch(render({}).shadowRoot.innerHTML, /class="location">0?99/, "broj se ne ponavlja");
+const renamedDevice = structuredClone(hass);
+renamedDevice.devices.dev1.name = "Markov mobitel";
+assert.match(render({}, renamedDevice).shadowRoot.innerHTML, /099 1234567/, "preimenovan uređaj pokaže broj");
+
+// 10) prazno stanje + skelet
+const empty = new Card();
+empty.setConfig({});
+empty.hass = { entities: {}, states: {}, devices: {} };
+assert.match(empty.shadowRoot.innerHTML, /Čekam prvi dohvat/);
+assert.match(empty.shadowRoot.innerHTML, /class="sk"/);
+
+// 11) bez suvišnog rendera (to je uzrok "titranja") i deterministički HTML
+const stable = render({});
+const writes = stable.shadowRoot.writes;
+const firstHtml = stable.shadowRoot.innerHTML;
+stable.hass = { ...hass };
+stable.hass = { ...hass };
+assert.equal(stable.shadowRoot.writes, writes, "isti podaci ne smiju ponovno pisati innerHTML");
+assert.equal(stable.shadowRoot.innerHTML, firstHtml, "HTML mora biti deterministički (bez random id-eva)");
+
+// stvarna promjena podataka mora osvježiti karticu i dovesti animirani broj na cilj
+stable.hass = { ...hass, states: { ...hass.states, "sensor.bprepaid": { ...hass.states["sensor.bprepaid"], state: "1.00" } } };
+assert.ok(stable.shadowRoot.writes > writes, "promjena podataka mora osvježiti karticu");
+assert.match(stable.shadowRoot.innerHTML, /data-count="1">1,00</);
+
+// 12) hrvatski plural
 assert.equal(Card.pluralBroj(1), "1 broj");
 assert.equal(Card.pluralBroj(3), "3 broja");
 assert.equal(Card.pluralBroj(5), "5 brojeva");
 assert.equal(Card.pluralBroj(21), "21 broj");
 assert.equal(Card.pluralBroj(22), "22 broja");
 assert.equal(Card.pluralBroj(11), "11 brojeva");
-
-// 11) bez suvišnog rendera: isti podaci ne smiju dirati DOM (to je uzrok "titranja")
-const stable = new Card();
-stable.setConfig({});
-stable.hass = hass;
-const writes = stable.shadowRoot.writes;
-stable.hass = { ...hass };      // HA šalje novi objekt, ali podaci su isti
-stable.hass = { ...hass };
-assert.equal(stable.shadowRoot.writes, writes, "isti podaci ne smiju ponovno pisati innerHTML");
-
-// a stvarna promjena podataka mora osvježiti karticu
-const changed = structuredClone(hass);
-changed.states["sensor.bprepaid"].state = "1.00";
-stable.hass = changed;
-assert.ok(stable.shadowRoot.writes > writes, "promjena podataka mora osvježiti karticu");
-assert.match(stable.shadowRoot.innerHTML, /class="value">1,00</);
 
 console.log("kartica: sve provjere prošle");

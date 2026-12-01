@@ -182,12 +182,15 @@ labels:
 Ključ smije biti u bilo kojem zapisu (`385998331732`, `+385 99 833 1732` ili `099 8331732`), a možeš i samo **preimenovati uređaj** u HA-u (Postavke → Uređaji → Moj Telekom → uređaj → preimenuj) — tada kartica sama pokaže tvoje ime i broj ispod.
 
 Kartica po broju prikazuje:
-- **veliki bon** kao glavnu vrijednost (crveno ispod `low_balance`), a ako bon nema — preostali promet,
-- pločice s ikonama: **vrijedi do**, **preostali promet**, **tarifa** i status (samo ako nije `active`),
-- **aktivne opcije** kao oznake (chips), ili "nema aktivnih opcija",
-- **status točku** (zelena/crvena/siva) i **starost podataka** ("ažurirano prije 7 min") — pa se odmah vidi i ako su vrijednosti zadržane zbog prolazne greške portala.
+- **brand traku** s ukupnim stanjem svih brojeva ("3 broja · ukupno 44,85 EUR") i **live indikatorom** (zeleno = svježe, žuto = stari podaci),
+- **veliki bon** s animiranim brojačem (crveno ispod `low_balance`, uz oznaku "nizak bon"),
+- **prsten valjanosti** — koliko dana još vrijedi, boja mijenja na <45 dana i <14 dana,
+- **sparkline** — mini graf povijesti bona iz stvarnih očitanja (bez vanjskih biblioteka),
+- pločice s ikonama: **vrijedi do**, **preostali promet** i status ako nije `active`,
+- **tarifu** kao oznaku uz broj te **aktivne opcije** kao chips, ili "nema aktivnih opcija",
+- **starost podataka** ("prije 7 min") i oznaku "podaci su stari" nakon 90 min.
 
-Boje prate HA temu (svjetla/tamna), s HT magenta akcentom. `title` i `low_balance` su opcionalni; `title: ""` skriva naslov.
+Boje prate HA temu (svjetla/tamna), s HT magenta akcentom i suptilnim animacijama (isključuju se uz `prefers-reduced-motion`). Opcije: `title`, `low_balance`, `labels` (vlastite lokacije po broju) i `sparkline: false` ako graf ne želiš.
 
 ### Ručne kartice (bez dodatka)
 
