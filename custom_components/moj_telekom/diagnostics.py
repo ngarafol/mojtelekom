@@ -32,6 +32,8 @@ async def async_get_config_entry_diagnostics(
             "scan_interval_minutes": entry.options.get("scan_interval_minutes"),
         },
         "last_update_success": getattr(coordinator, "last_update_success", None),
+        # Ako portal vrati stranicu koju ne razumijemo, ovdje je njezin sažetak (bez kolačića).
+        "last_anomaly": getattr(coordinator, "anomaly", None),
         "numbers": [
             {
                 "msisdn": _mask(number.get("msisdn")),

@@ -90,6 +90,11 @@ class MojTelekomCoordinator(DataUpdateCoordinator[list[dict]]):
             return self.data
         raise UpdateFailed(str(err)) from err
 
+    @property
+    def anomaly(self) -> dict | None:
+        """Zadnja nerazumljiva stranica portala (za Download diagnostics)."""
+        return self._client.last_anomaly if self._client is not None else None
+
     async def async_close(self) -> None:
         if self._client is not None:
             await self._client.close()

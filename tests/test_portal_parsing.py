@@ -268,3 +268,15 @@ def test_page_excerpt_skips_scripts_and_truncates():
     assert excerpt.startswith("Dobrodošli")
     assert len(excerpt) <= 40
     assert _page_excerpt('{"error":"nema"}').startswith('{"error"')  # JSON se prikaže sirov
+
+
+def test_page_anomaly_summary_for_diagnostics():
+    from mojtelekom.core.portal import _page_anomaly
+
+    page = "<html><body><h1>Dobrodošli</h1>" + "x" * 9000 + "</body></html>"
+    anomaly = _page_anomaly("20506172", page)
+    assert anomaly["service_id"] == "20506172"
+    assert anomaly["size"] == len(page)
+    assert anomaly["headings"] == ["Dobrodošli"]
+    assert len(anomaly["html_head"]) == 8000  # ograničeno, da dijagnostika ne eksplodira
+    assert "cookies" not in str(anomaly).lower()  # nikad kolačići

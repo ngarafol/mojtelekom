@@ -91,6 +91,23 @@ def _page_excerpt(page: str, limit: int = 200) -> str:
     return re.sub(r"\s+", " ", page).strip()[:limit]
 
 
+def _page_anomaly(service_id: str, page: str) -> dict:
+    """Sažetak stranice koja nije razumljiva — ulazi u HA dijagnostiku.
+
+    Namjerno bez kolačića i vjerodajnica; sadrži početak HTML-a da se vidi o kojoj je
+    stranici riječ (dijagnostiku korisnik sam pokreće i sam je šalje).
+    """
+    return {
+        "service_id": service_id,
+        "size": len(page),
+        "description": _describe_page(page),
+        "fields": _page_fields(page),
+        "headings": _page_headings(page),
+        "excerpt": _page_excerpt(page, 600),
+        "html_head": page[:8000],
+    }
+
+
 def _page_headings(page: str) -> list[str]:
     """Prvi h1/h2 naslovi — za dijagnostiku: identificiraju o kojoj je stranici riječ."""
     headings: list[str] = []
@@ -276,6 +293,8 @@ class PortalClient:
         self._password = password
         self._session: aiohttp.ClientSession | None = None
         self._debug = (os.getenv("MT_DEBUG") is not None) if debug is None else debug
+        # Zadnja nerazumljiva stranica — čita je HA dijagnostika.
+        self.last_anomaly: dict | None = None
         self._trace: list[str] = []
 
     # --- debug pomagala (uključeno s MT_DEBUG=1) ---
@@ -487,6 +506,7 @@ class PortalClient:
         free_mb, valid_until = parse_account(page)
         if free_mb is None and valid_until is None and not _has_account_rows(page):
             # Glasno umjesto tihog "Unknown", i s dovoljno detalja da se stranica identificira.
+            self.last_anomaly = _page_anomaly(service_id, page)
             _LOGGER.warning(
                 "Moj Telekom: stranica računa (%s) nema očekivana polja — %s; "
                 "polja=%s; naslovi=%s; početak=«%s»",
