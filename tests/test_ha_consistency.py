@@ -88,3 +88,12 @@ def test_card_version_matches_manifest():
     card = (SENSOR_PY.parent / "www" / "moj-telekom-card.js").read_text(encoding="utf-8")
     manifest = json.loads((SENSOR_PY.parent / "manifest.json").read_text(encoding="utf-8"))
     assert f'MOJ_TELEKOM_VERSION = "{manifest["version"]}"' in card
+
+
+def test_no_blocking_io_in_event_loop_modules():
+    """HA prijavi blokirajući I/O u event loopu (read_text/open) — sve što treba
+    ići mora kroz HA API ili executor. Ovo je uhvatilo čitanje manifest.json."""
+    for name in ("__init__.py", "coordinator.py", "config_flow.py", "sensor.py", "diagnostics.py"):
+        source = (SENSOR_PY.parent / name).read_text(encoding="utf-8")
+        for pattern in (".read_text(", ".write_text(", "open("):
+            assert pattern not in source, f"{name}: blokirajući I/O u event loopu ({pattern})"

@@ -23,8 +23,8 @@ def test_card_file_exists_and_is_served():
     assert 'CARD_URL = "/moj_telekom/moj-telekom-card.js"' in init
     assert 'Path(__file__).parent / "www" / "moj-telekom-card.js"' in init
     # URL nosi verziju, inače browser zadrži stari JS nakon nadogradnje
-    assert "add_extra_js_url(hass, f\"{CARD_URL}?v={version}\" if version else CARD_URL)" in init
-    assert "def card_version()" in init
+    assert 'f"{CARD_URL}?v={version}" if version else CARD_URL' in init
+    assert "async_get_integration(hass, DOMAIN)" in init
 
 
 def test_manifest_declares_frontend_dependency():
