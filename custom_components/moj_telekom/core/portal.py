@@ -10,6 +10,7 @@ vezanje na potpis APK-a, pa je jedini uvjet korisnički račun (Telekom ID).
 """
 from __future__ import annotations
 
+import logging
 import os
 import re
 from dataclasses import dataclass
@@ -23,6 +24,8 @@ from uuid import uuid4
 import aiohttp
 
 from .models import Option
+
+_LOGGER = logging.getLogger(__name__)
 
 BASE = "https://moj.hrvatskitelekom.hr"
 UA = (
@@ -70,6 +73,15 @@ _UNAVAILABLE_MARKERS = (
 def _looks_unavailable(page: str) -> bool:
     lowered = page.lower()
     return any(marker in lowered for marker in _UNAVAILABLE_MARKERS)
+
+
+# Polja koja parser traži na stranici računa (postoje i kad piše "Nema podataka").
+_ACCOUNT_LABEL = "Besplatno MB podatkovnog prometa"
+_ACCOUNT_LABEL_VALIDITY = "SIM kartica vrijedi do"
+
+
+def _has_account_rows(page: str) -> bool:
+    return _ACCOUNT_LABEL in page or _ACCOUNT_LABEL_VALIDITY in page
 
 
 def _describe_page(page: str) -> str:
@@ -433,12 +445,23 @@ class PortalClient:
     async def account(self, service_id: str) -> tuple[float | None, date | None]:
         path = f"/korisnici-bonova/stanje-racuna?serviceid={service_id}"
         # Naslov stranice se može promijeniti; put u <form action> je strukturni i stabilan
-        # marker (profil ne sadrži taj put, pa nema lažnog prolaza na login stranici).
-        return parse_account(
-            await self._get(
-                path, expect=("Stanje na računu", "/korisnici-bonova/stanje-racuna")
-            )
+        # marker (javna stranica ne sadrži taj put, pa nema lažnog prolaza na login stranicu).
+        page = await self._get(
+            path, expect=("Stanje na računu", "/korisnici-bonova/stanje-racuna")
         )
+        free_mb, valid_until = parse_account(page)
+        if free_mb is None and valid_until is None and not _has_account_rows(page):
+            # Glasno umjesto tihog "Unknown": stranica je došla, ali nema polja koja znamo.
+            _LOGGER.warning(
+                "Moj Telekom: stranica računa (%s) nema očekivana polja (%r / %r) — "
+                "portal je vjerojatno promijenio obrazac (stranica od %d znakova, naslov %r).",
+                service_id,
+                _ACCOUNT_LABEL,
+                _ACCOUNT_LABEL_VALIDITY,
+                len(page),
+                _describe_page(page),
+            )
+        return free_mb, valid_until
 
     async def options(self, service_id: str) -> list[Option]:
         path = f"/korisnici-bonova/opcije?serviceid={service_id}"

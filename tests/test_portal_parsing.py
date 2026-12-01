@@ -231,3 +231,12 @@ def test_account_guard_accepts_structural_marker():
         encoding="utf-8"
     )
     assert '"Stanje na računu", "/korisnici-bonova/stanje-racuna"' in source
+
+
+def test_account_rows_detection():
+    """Razlikuje "polja postoje ali piše Nema podataka" od "polja uopće nema"."""
+    from mojtelekom.core.portal import _has_account_rows
+
+    assert _has_account_rows('<th scope="row">Besplatno MB podatkovnog prometa:</th><td>Nema podataka</td>')
+    assert _has_account_rows('<th scope="row">SIM kartica vrijedi do:</th><td>07. 11. 2026.</td>')
+    assert not _has_account_rows("<html><body>nešto sasvim drugo</body></html>")
