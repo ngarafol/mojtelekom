@@ -257,3 +257,14 @@ def test_page_headings_identify_the_page():
     page = "<h1>Dobrodošli</h1><h2>Usluge</h2><h1>Dobrodošli</h1>"
     assert _page_headings(page) == ["Dobrodošli", "Usluge"]
     assert _page_headings("<div>bez naslova</div>") == []
+
+
+def test_page_excerpt_skips_scripts_and_truncates():
+    from mojtelekom.core.portal import _page_excerpt
+
+    page = '<script>var x = "NIKOLA";</script><style>body{}</style><h1>Dobrodošli</h1>' + "x" * 500
+    excerpt = _page_excerpt(page, 40)
+    assert "NIKOLA" not in excerpt  # skripte se ne prikazuju (osobni podaci)
+    assert excerpt.startswith("Dobrodošli")
+    assert len(excerpt) <= 40
+    assert _page_excerpt('{"error":"nema"}').startswith('{"error"')  # JSON se prikaže sirov

@@ -79,6 +79,17 @@ def _page_fields(page: str) -> list[str]:
     return fields[:8]
 
 
+def _page_excerpt(page: str, limit: int = 200) -> str:
+    """Početak vidljivog teksta (bez <script>/<style>) — za dijagnostiku nepoznate stranice."""
+    text = re.sub(r"<script.*?</script>", " ", page, flags=re.S | re.I)
+    text = re.sub(r"<style.*?</style>", " ", text, flags=re.S | re.I)
+    visible = re.sub(r"\s+", " ", _TAGS.sub(" ", text)).strip()
+    if visible:
+        return visible[:limit]
+    # nije HTML s vidljivim tekstom (npr. JSON ili JS) — prikaži sirovi početak
+    return re.sub(r"\s+", " ", page).strip()[:limit]
+
+
 def _page_headings(page: str) -> list[str]:
     """Prvi h1/h2 naslovi — za dijagnostiku: identificiraju o kojoj je stranici riječ."""
     headings: list[str] = []
@@ -476,12 +487,13 @@ class PortalClient:
         if free_mb is None and valid_until is None and not _has_account_rows(page):
             # Glasno umjesto tihog "Unknown", i s dovoljno detalja da se stranica identificira.
             _LOGGER.warning(
-                "Moj Telekom: stranica računa (%s) nema očekivana polja — dobili smo %s; "
-                "polja=%s; naslovi=%s",
+                "Moj Telekom: stranica računa (%s) nema očekivana polja — %s; "
+                "polja=%s; naslovi=%s; početak=«%s»",
                 service_id,
                 _describe_page(page),
                 _page_fields(page),
                 _page_headings(page),
+                _page_excerpt(page),
             )
         return free_mb, valid_until
 
