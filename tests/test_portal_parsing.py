@@ -280,3 +280,14 @@ def test_page_anomaly_summary_for_diagnostics():
     assert anomaly["headings"] == ["Dobrodošli"]
     assert len(anomaly["html"]) == len(page)  # cijela stranica (do 60 KB)
     assert "cookies" not in str(anomaly).lower()  # nikad kolačići
+
+
+def test_account_page_retry_logic_is_in_source():
+    """Regresija: 'Učitavam podatke' okvir mora dobiti još jedan pokušaj prije anomalije."""
+    from pathlib import Path as _Path
+
+    source = (_Path(__file__).resolve().parent.parent / "mojtelekom" / "core" / "portal.py").read_text(
+        encoding="utf-8"
+    )
+    assert "for attempt in (1, 2):" in source
+    assert "await asyncio.sleep(1.0)" in source

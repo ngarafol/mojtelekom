@@ -9,6 +9,7 @@ vezanje na potpis APK-a, pa je jedini uvjet korisnički račun (Telekom ID).
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import re
@@ -500,10 +501,17 @@ class PortalClient:
         path = f"/korisnici-bonova/stanje-racuna?serviceid={service_id}"
         # Naslov stranice se može promijeniti; put u <form action> je strukturni i stabilan
         # marker (javna stranica ne sadrži taj put, pa nema lažnog prolaza na login stranicu).
-        page = await self._get(
-            path, expect=("Stanje na računu", "/korisnici-bonova/stanje-racuna")
-        )
-        free_mb, valid_until = parse_account(page)
+        for attempt in (1, 2):
+            page = await self._get(
+                path, expect=("Stanje na računu", "/korisnici-bonova/stanje-racuna")
+            )
+            free_mb, valid_until = parse_account(page)
+            if free_mb is not None or valid_until is not None or _has_account_rows(page):
+                return free_mb, valid_until
+            if attempt == 1:
+                # Portal zna vratiti okvir s "Učitavam podatke" kad mu interni dohvat padne;
+                # takvo se stanje obično popravi na sljedeći zahtjev (bez nove prijave).
+                await asyncio.sleep(1.0)
         if free_mb is None and valid_until is None and not _has_account_rows(page):
             # Glasno umjesto tihog "Unknown", i s dovoljno detalja da se stranica identificira.
             self.last_anomaly = _page_anomaly(service_id, page)
