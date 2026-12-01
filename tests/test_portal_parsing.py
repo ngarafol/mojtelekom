@@ -249,3 +249,11 @@ def test_page_fields_lists_visible_labels():
            '<tr><th scope="row">SIM kartica vrijedi do:</th><td>x</td></tr></table>'
     assert _page_fields(page) == ["Besplatno MB podatkovnog prometa", "SIM kartica vrijedi do"]
     assert _page_fields("<div>bez tablice</div>") == []
+
+
+def test_page_headings_identify_the_page():
+    from mojtelekom.core.portal import _page_headings
+
+    page = "<h1>Dobrodošli</h1><h2>Usluge</h2><h1>Dobrodošli</h1>"
+    assert _page_headings(page) == ["Dobrodošli", "Usluge"]
+    assert _page_headings("<div>bez naslova</div>") == []

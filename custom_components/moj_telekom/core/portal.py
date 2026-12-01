@@ -80,6 +80,16 @@ def _page_fields(page: str) -> list[str]:
     return fields[:8]
 
 
+def _page_headings(page: str) -> list[str]:
+    """Prvi h1/h2 naslovi — za dijagnostiku: identificiraju o kojoj je stranici riječ."""
+    headings: list[str] = []
+    for raw in re.findall(r"<h[12][^>]*>(.*?)</h[12]>", page, re.S):
+        name = _clean(raw)
+        if name and name not in headings:
+            headings.append(name)
+    return headings[:3]
+
+
 def _looks_unavailable(page: str) -> bool:
     lowered = page.lower()
     return any(marker in lowered for marker in _UNAVAILABLE_MARKERS)
@@ -465,17 +475,15 @@ class PortalClient:
         )
         free_mb, valid_until = parse_account(page)
         if free_mb is None and valid_until is None and not _has_account_rows(page):
-            # Glasno umjesto tihog "Unknown": stranica je došla, ali nema polja koja znamo.
+            # Glasno umjesto tihog "Unknown", i s dovoljno detalja da se stranica identificira.
             _LOGGER.warning(
-                "Moj Telekom: stranica računa (%s) nema očekivana polja (%r / %r) — "
-                "portal je vjerojatno promijenio obrazac (stranica od %d znakova, naslov %r).",
+                "Moj Telekom: stranica računa (%s) nema očekivana polja — dobili smo %s; "
+                "polja=%s; naslovi=%s",
                 service_id,
-                _ACCOUNT_LABEL,
-                _ACCOUNT_LABEL_VALIDITY,
-                len(page),
                 _describe_page(page),
+                _page_fields(page),
+                _page_headings(page),
             )
-            _LOGGER.warning("Moj Telekom: na stranici računa pronađena polja: %s", _page_fields(page))
         return free_mb, valid_until
 
     async def options(self, service_id: str) -> list[Option]:
