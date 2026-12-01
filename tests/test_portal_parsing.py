@@ -216,6 +216,18 @@ def test_describe_page_classifies_what_came_instead():
     sso = '<form id="kc-form-login" action="/login-actions/authenticate">'
     public = '<a href="/public/telekom-id-prijava">Prijava</a><h1>Prijava jednokratnim PIN-om</h1>'
     unknown = "x" * 500
+    titled = '<html><head><title>Dogodila se greška</title></head><body>...</body></html>'
     assert "SSO login" in _describe_page(sso)
     assert "javnu login" in _describe_page(public)
     assert "500 znakova" in _describe_page(unknown)
+    assert "naslova «Dogodila se greška»" in _describe_page(titled)
+
+
+def test_account_guard_accepts_structural_marker():
+    """Naslov se može promijeniti; put stranice u <form action> ostaje isti."""
+    from pathlib import Path as _Path
+
+    source = (_Path(__file__).resolve().parent.parent / "mojtelekom" / "core" / "portal.py").read_text(
+        encoding="utf-8"
+    )
+    assert '"Stanje na računu", "/korisnici-bonova/stanje-racuna"' in source

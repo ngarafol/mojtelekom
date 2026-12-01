@@ -78,7 +78,11 @@ def _describe_page(page: str) -> str:
         return "SSO login stranicu"
     if "prijava jednokratnim pin" in lowered or "telekom-id-prijava" in lowered:
         return "javnu login stranicu portala (sesija nije uspostavljena)"
-    return f"stranicu od {len(page)} znakova bez očekivanog markera"
+    title = re.search(r"<title>(.*?)</title>", page, re.S | re.I)
+    name = _clean(title.group(1)) if title else None
+    if name:
+        return f"stranicu od {len(page)} znakova, naslova «{name[:80]}»"
+    return f"stranicu od {len(page)} znakova bez naslova i bez očekivanog markera"
 
 
 @dataclass
@@ -386,7 +390,7 @@ class PortalClient:
         self._dump_page(path, text)
         return text
 
-    async def _get(self, path: str, expect: str) -> str:
+    async def _get(self, path: str, expect: str | tuple[str, ...]) -> str:
         """GET s pozitivnom provjerom sadržaja.
 
         Kod istekle sesije portal vrati javnu login stranicu s HTTP 200, pa se to bez
@@ -395,15 +399,16 @@ class PortalClient:
         pokušaj, a na kraju greška (bolje glasno nego prazan senzor).
         """
         session = await self._sess()
+        expected = (expect,) if isinstance(expect, str) else expect
         for attempt in (1, 2):
             async with session.get(f"{BASE}{path}") as resp:
                 text, status = await resp.text(), resp.status
             self._dump_page(path, text)
             if status >= 500:
                 raise PortalUnavailableError(f"Portal je vratio HTTP {status} — privremeno nedostupan.")
-            if expect in text:
+            if any(marker in text for marker in expected):
                 return text
-            self._note(f"neocekivan sadrzaj: nema {expect!r} na {path[:70]}")
+            self._note(f"neocekivan sadrzaj: nema {expected!r} na {path[:70]}")
             if attempt == 1:
                 await self._login()
         if _looks_unavailable(text):
@@ -426,7 +431,13 @@ class PortalClient:
 
     async def account(self, service_id: str) -> tuple[float | None, date | None]:
         path = f"/korisnici-bonova/stanje-racuna?serviceid={service_id}"
-        return parse_account(await self._get(path, expect="Stanje na računu"))
+        # Naslov stranice se može promijeniti; put u <form action> je strukturni i stabilan
+        # marker (profil ne sadrži taj put, pa nema lažnog prolaza na login stranici).
+        return parse_account(
+            await self._get(
+                path, expect=("Stanje na računu", "/korisnici-bonova/stanje-racuna")
+            )
+        )
 
     async def options(self, service_id: str) -> list[Option]:
         path = f"/korisnici-bonova/opcije?serviceid={service_id}"
