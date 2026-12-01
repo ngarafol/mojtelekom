@@ -278,5 +278,5 @@ def test_page_anomaly_summary_for_diagnostics():
     assert anomaly["service_id"] == "20506172"
     assert anomaly["size"] == len(page)
     assert anomaly["headings"] == ["Dobrodošli"]
-    assert len(anomaly["html_head"]) == 8000  # ograničeno, da dijagnostika ne eksplodira
+    assert len(anomaly["html"]) == len(page)  # cijela stranica (do 60 KB)
     assert "cookies" not in str(anomaly).lower()  # nikad kolačići

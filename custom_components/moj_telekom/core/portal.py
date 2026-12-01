@@ -104,7 +104,8 @@ def _page_anomaly(service_id: str, page: str) -> dict:
         "fields": _page_fields(page),
         "headings": _page_headings(page),
         "excerpt": _page_excerpt(page, 600),
-        "html_head": page[:8000],
+        # Cijeli HTML (ograničen) — bez njega se ne vidi kako shell dohvaća podatke.
+        "html": page[:60000],
     }
 
 
