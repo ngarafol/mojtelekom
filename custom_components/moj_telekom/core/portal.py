@@ -72,6 +72,16 @@ def _looks_unavailable(page: str) -> bool:
     return any(marker in lowered for marker in _UNAVAILABLE_MARKERS)
 
 
+def _describe_page(page: str) -> str:
+    """Što je došlo umjesto tražene stranice — za log, bez sadržaja stranice."""
+    lowered = page.lower()
+    if "login-actions" in lowered or "kc-form-login" in lowered:
+        return "SSO login stranicu"
+    if "prijava jednokratnim pin" in lowered or "telekom-id-prijava" in lowered:
+        return "javnu login stranicu portala (sesija nije uspostavljena)"
+    return f"stranicu od {len(page)} znakova bez očekivanog markera"
+
+
 @dataclass
 class ServiceRef:
     service_type: str
@@ -401,7 +411,9 @@ class PortalClient:
             raise PortalUnavailableError(
                 "Moj Telekom portal je privremeno nedostupan (održavanje?) — pokušat će ponovno."
             )
-        raise AuthError(f"Portal nije vratio očekivani sadržaj ({expect!r}) — sesija je vjerojatno istekla.")
+        raise AuthError(
+            f"Portal nije vratio očekivani sadržaj ({expect!r}) — dobili smo {_describe_page(text)}."
+        )
 
     async def services(self) -> list[ServiceRef]:
         return parse_services(await self._get("/", expect="moreData"))

@@ -208,3 +208,14 @@ def test_options_feature_toggle():
     )
     assert Service(Settings(adapter="mock", features=["status"]))._filter(number).options == []
     assert Service(Settings(adapter="mock", features=["status", "options"]))._filter(number).options[0].name == "Internet Tjedan"
+
+
+def test_describe_page_classifies_what_came_instead():
+    from mojtelekom.core.portal import _describe_page
+
+    sso = '<form id="kc-form-login" action="/login-actions/authenticate">'
+    public = '<a href="/public/telekom-id-prijava">Prijava</a><h1>Prijava jednokratnim PIN-om</h1>'
+    unknown = "x" * 500
+    assert "SSO login" in _describe_page(sso)
+    assert "javnu login" in _describe_page(public)
+    assert "500 znakova" in _describe_page(unknown)
